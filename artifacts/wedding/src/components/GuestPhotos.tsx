@@ -1,45 +1,12 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Camera, Upload, X, CheckCircle, ImageIcon } from "lucide-react";
-import { useListGuestPhotos, useCreateGuestPhoto, getListGuestPhotosQueryKey } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
 
-function useUpload(opts: { onError?: (e: Error) => void } = {}) {
-  const [isUploading, setIsUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
-
-  const uploadFile = useCallback(async (file: File): Promise<{ objectPath: string } | null> => {
-    setIsUploading(true);
-    setProgress(10);
-    try {
-      const urlRes = await fetch("/api/storage/uploads/request-url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type || "application/octet-stream" }),
-      });
-      if (!urlRes.ok) throw new Error("Failed to get upload URL");
-      const { uploadURL, objectPath } = await urlRes.json();
-
-      setProgress(40);
-      const putRes = await fetch(uploadURL, {
-        method: "PUT",
-        body: file,
-        headers: { "Content-Type": file.type || "application/octet-stream" },
-      });
-      if (!putRes.ok) throw new Error("Failed to upload file");
-
-      setProgress(100);
-      return { objectPath };
-    } catch (err) {
-      const e = err instanceof Error ? err : new Error("Upload failed");
-      opts.onError?.(e);
-      return null;
-    } finally {
-      setIsUploading(false);
-    }
-  }, []);
-
-  return { uploadFile, isUploading, progress };
+interface DrivePhoto {
+  id: string;
+  uploaderName: string | null;
+  thumbnailUrl: string;
+  createdAt: string;
 }
 
 interface PreviewFile {
@@ -47,17 +14,35 @@ interface PreviewFile {
   previewUrl: string;
 }
 
+function useGuestPhotos() {
+  const [photos, setPhotos] = useState<DrivePhoto[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const res = await fetch("/api/google-drive/photos");
+      if (res.ok) setPhotos(await res.json());
+    } catch (e) {
+      console.error("Failed to load photos", e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => { refresh(); }, [refresh]);
+
+  return { photos, loading, refresh };
+}
+
 export function GuestPhotos() {
-  const queryClient = useQueryClient();
   const [uploaderName, setUploaderName] = useState("");
   const [previews, setPreviews] = useState<PreviewFile[]>([]);
+  const [isUploading, setIsUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const { data: photos = [] } = useListGuestPhotos();
-  const createGuestPhoto = useCreateGuestPhoto();
-  const { uploadFile, isUploading, progress } = useUpload();
+  const { photos, loading, refresh } = useGuestPhotos();
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -77,66 +62,75 @@ export function GuestPhotos() {
 
   const handleUpload = async () => {
     if (previews.length === 0) return;
+    setIsUploading(true);
+    setProgress(0);
     let count = 0;
-    for (const { file } of previews) {
-      const result = await uploadFile(file);
-      if (result) {
-        await createGuestPhoto.mutateAsync({
-          data: {
-            uploaderName: uploaderName.trim() || undefined,
-            objectPath: result.objectPath,
-          },
+
+    for (let i = 0; i < previews.length; i++) {
+      const { file } = previews[i];
+      const formData = new FormData();
+      formData.append("photo", file);
+      if (uploaderName.trim()) formData.append("uploaderName", uploaderName.trim());
+
+      try {
+        const res = await fetch("/api/google-drive/upload", {
+          method: "POST",
+          body: formData,
         });
-        count++;
+        if (res.ok) count++;
+      } catch (e) {
+        console.error("Upload failed", e);
       }
+
+      setProgress(Math.round(((i + 1) / previews.length) * 100));
     }
-    await queryClient.invalidateQueries({ queryKey: getListGuestPhotosQueryKey() });
-    setPreviews((prev) => { prev.forEach((p) => URL.revokeObjectURL(p.previewUrl)); return []; });
+
+    previews.forEach((p) => URL.revokeObjectURL(p.previewUrl));
+    setPreviews([]);
+    setIsUploading(false);
     setSuccessCount(count);
     setIsSuccess(true);
+    await refresh();
     setTimeout(() => setIsSuccess(false), 5000);
   };
 
   const containerVariants = {
     hidden: { opacity: 0 },
-    visible: { opacity: 1, transition: { staggerChildren: 0.1 } },
+    visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
   };
-
   const itemVariants = {
-    hidden: { opacity: 0, scale: 0.9 },
-    visible: { opacity: 1, scale: 1, transition: { duration: 0.5 } },
+    hidden: { opacity: 0, scale: 0.92 },
+    visible: { opacity: 1, scale: 1, transition: { duration: 0.4 } },
   };
 
   return (
     <section id="share" className="pt-20 pb-24 px-6 md:px-12 bg-background min-h-[100dvh]">
       <div className="max-w-5xl mx-auto">
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-100px" }}
-          transition={{ duration: 0.8 }}
-          className="text-center mb-16"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.6 }}
+          className="text-center mb-12"
         >
-          <h2 className="text-4xl md:text-5xl font-serif text-primary mb-4 tracking-wide">Share Your Moments</h2>
-          <p className="text-muted-foreground font-sans max-w-md mx-auto text-sm leading-relaxed">
-            Captured a special moment? Share it with us and it will appear in our shared wedding gallery.
+          <h2 className="text-4xl md:text-5xl font-serif text-primary mb-3 tracking-wide">Share Your Moments</h2>
+          <p className="text-muted-foreground font-sans max-w-sm mx-auto text-sm leading-relaxed">
+            Upload a photo and it'll appear in our shared wedding gallery — saved straight to our Drive.
           </p>
-          <div className="w-12 h-[1px] bg-primary/40 mx-auto mt-6"></div>
+          <div className="w-10 h-[1px] bg-primary/40 mx-auto mt-5" />
         </motion.div>
 
         {/* Upload Card */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.7 }}
-          className="bg-card border border-card-border rounded-2xl p-8 shadow-sm mb-16 max-w-2xl mx-auto"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.1 }}
+          className="bg-card border border-card-border rounded-2xl p-8 shadow-sm mb-12 max-w-xl mx-auto"
         >
           <AnimatePresence mode="wait">
             {isSuccess ? (
               <motion.div
                 key="success"
-                initial={{ opacity: 0, scale: 0.9 }}
+                initial={{ opacity: 0, scale: 0.92 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0 }}
                 className="flex flex-col items-center text-center py-6 gap-4"
@@ -145,13 +139,12 @@ export function GuestPhotos() {
                 <h3 className="text-2xl font-serif text-primary">
                   {successCount === 1 ? "Photo shared!" : `${successCount} photos shared!`}
                 </h3>
-                <p className="text-muted-foreground text-sm">Thank you for contributing to our memories.</p>
+                <p className="text-muted-foreground text-sm">Saved to the wedding Google Drive.</p>
               </motion.div>
             ) : (
               <motion.div key="form" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                {/* Name input */}
-                <div className="mb-6">
-                  <label className="text-xs uppercase tracking-widest text-muted-foreground block mb-2">
+                <div className="mb-5">
+                  <label className="text-[10px] uppercase tracking-widest text-muted-foreground block mb-2">
                     Your Name (optional)
                   </label>
                   <input
@@ -160,19 +153,18 @@ export function GuestPhotos() {
                     placeholder="e.g. Sarah & Tom"
                     value={uploaderName}
                     onChange={(e) => setUploaderName(e.target.value)}
-                    className="w-full border border-border rounded-xl px-4 py-3 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted-foreground/50"
+                    className="w-full border border-border rounded-xl px-4 py-3 text-sm bg-background focus:outline-none focus:ring-2 focus:ring-primary/30 placeholder:text-muted-foreground/40"
                   />
                 </div>
 
-                {/* Drop zone */}
                 <div
                   data-testid="photo-dropzone"
                   onClick={() => fileInputRef.current?.click()}
-                  className="border-2 border-dashed border-primary/20 rounded-xl p-10 text-center cursor-pointer hover:border-primary/40 hover:bg-secondary/30 transition-all duration-300"
+                  className="border-2 border-dashed border-primary/20 rounded-xl p-10 text-center cursor-pointer hover:border-primary/40 hover:bg-secondary/40 transition-all duration-300"
                 >
-                  <Camera className="w-10 h-10 text-primary/40 mx-auto mb-3" strokeWidth={1.5} />
+                  <Camera className="w-9 h-9 text-primary/40 mx-auto mb-3" strokeWidth={1.5} />
                   <p className="text-sm text-muted-foreground">Tap to select photos</p>
-                  <p className="text-xs text-muted-foreground/60 mt-1">JPG, PNG, HEIC supported</p>
+                  <p className="text-xs text-muted-foreground/50 mt-1">JPG, PNG, HEIC • up to 20 MB</p>
                 </div>
                 <input
                   ref={fileInputRef}
@@ -184,16 +176,14 @@ export function GuestPhotos() {
                   data-testid="input-photo-file"
                 />
 
-                {/* Previews */}
                 {previews.length > 0 && (
-                  <div className="mt-5 grid grid-cols-3 gap-3">
+                  <div className="mt-4 grid grid-cols-3 gap-3">
                     {previews.map((p, i) => (
                       <div key={i} className="relative group rounded-xl overflow-hidden aspect-square bg-secondary">
                         <img src={p.previewUrl} alt="preview" className="w-full h-full object-cover" />
                         <button
-                          data-testid={`button-remove-preview-${i}`}
                           onClick={() => removePreview(i)}
-                          className="absolute top-1 right-1 w-6 h-6 bg-foreground/70 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
+                          className="absolute top-1 right-1 w-6 h-6 bg-foreground/60 rounded-full flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity"
                         >
                           <X className="w-3 h-3 text-background" />
                         </button>
@@ -202,7 +192,6 @@ export function GuestPhotos() {
                   </div>
                 )}
 
-                {/* Progress bar */}
                 {isUploading && (
                   <div className="mt-5">
                     <div className="h-1 w-full bg-secondary rounded-full overflow-hidden">
@@ -212,19 +201,20 @@ export function GuestPhotos() {
                         transition={{ duration: 0.3 }}
                       />
                     </div>
-                    <p className="text-xs text-muted-foreground text-center mt-2">Uploading…</p>
+                    <p className="text-xs text-muted-foreground text-center mt-2">
+                      Uploading to Google Drive…
+                    </p>
                   </div>
                 )}
 
-                {/* Upload button */}
                 <button
                   data-testid="button-upload-photos"
                   onClick={handleUpload}
-                  disabled={previews.length === 0 || isUploading || createGuestPhoto.isPending}
-                  className="mt-6 w-full bg-primary text-primary-foreground py-3 rounded-xl font-sans text-sm tracking-wider uppercase flex items-center justify-center gap-2 disabled:opacity-50 hover:opacity-90 transition-opacity"
+                  disabled={previews.length === 0 || isUploading}
+                  className="mt-5 w-full bg-primary text-primary-foreground py-3 rounded-xl font-sans text-xs tracking-wider uppercase flex items-center justify-center gap-2 disabled:opacity-40 hover:opacity-90 transition-opacity"
                 >
                   <Upload className="w-4 h-4" />
-                  {isUploading || createGuestPhoto.isPending
+                  {isUploading
                     ? "Uploading…"
                     : previews.length === 0
                     ? "Select Photos First"
@@ -235,16 +225,13 @@ export function GuestPhotos() {
           </AnimatePresence>
         </motion.div>
 
-        {/* Guest Photo Gallery */}
-        {photos.length > 0 && (
-          <motion.div
-            variants={containerVariants}
-            initial="hidden"
-            whileInView="visible"
-            viewport={{ once: true, margin: "-50px" }}
-          >
+        {/* Gallery */}
+        {loading ? (
+          <div className="text-center py-8 text-muted-foreground text-sm">Loading photos…</div>
+        ) : photos.length > 0 ? (
+          <motion.div variants={containerVariants} initial="hidden" animate="visible">
             <h3 className="text-2xl font-serif text-primary text-center mb-8 tracking-wide">From Our Guests</h3>
-            <div className="columns-2 md:columns-3 gap-4 space-y-4">
+            <div className="columns-2 md:columns-3 gap-4">
               {photos.map((photo) => (
                 <motion.div
                   key={photo.id}
@@ -253,7 +240,7 @@ export function GuestPhotos() {
                   data-testid={`guest-photo-${photo.id}`}
                 >
                   <img
-                    src={`/api/storage${photo.objectPath}`}
+                    src={photo.thumbnailUrl}
                     alt={photo.uploaderName ? `Photo by ${photo.uploaderName}` : "Guest photo"}
                     className="w-full object-cover transition-transform duration-500 group-hover:scale-105"
                     loading="lazy"
@@ -267,11 +254,9 @@ export function GuestPhotos() {
               ))}
             </div>
           </motion.div>
-        )}
-
-        {photos.length === 0 && (
+        ) : (
           <div className="text-center py-8 text-muted-foreground">
-            <ImageIcon className="w-10 h-10 mx-auto mb-3 opacity-30" strokeWidth={1} />
+            <ImageIcon className="w-10 h-10 mx-auto mb-3 opacity-25" strokeWidth={1} />
             <p className="text-sm">Be the first to share a photo!</p>
           </div>
         )}
