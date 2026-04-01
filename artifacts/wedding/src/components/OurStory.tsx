@@ -15,13 +15,13 @@ export function OurStory() {
       title: "The Proposal",
       icon: Stars,
       date: "December 2023",
-      text: "Under a canopy of stars on our favorite beach, James asked the question that would change our lives forever. Surrounded by candlelight and the sound of waves, it was a perfect 'Yes'.",
+      text: "Under a canopy of stars on our favorite beach, Osama asked the question that would change our lives forever. Surrounded by candlelight and the sound of waves, it was a perfect 'Yes'.",
     },
     {
       id: "our-forever",
       title: "Our Forever",
       icon: Infinity,
-      date: "June 2025",
+      date: "May 2026",
       text: "Now, after years of adventures, laughter, and growing together, we are so excited to gather our favorite people in one place to celebrate the beginning of our next chapter as husband and wife.",
     }
   ];

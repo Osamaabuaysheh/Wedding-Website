@@ -5,13 +5,13 @@ export function Footer() {
     <footer className="bg-primary text-primary-foreground py-16 px-6 text-center border-t border-primary-foreground/10">
       <div className="max-w-xl mx-auto flex flex-col items-center">
         <div className="font-serif text-4xl mb-6 tracking-widest relative">
-          E <span className="italic font-light text-primary-foreground/70 mx-2">&amp;</span> J
+          O <span className="italic font-light text-primary-foreground/70 mx-2">&amp;</span> M
         </div>
         
         <Leaf className="w-6 h-6 text-accent mb-6" strokeWidth={1} />
         
         <p className="text-sm tracking-[0.2em] uppercase text-primary-foreground/80 mb-2">
-          June 14, 2025
+          May 1, 2026
         </p>
         <p className="text-sm tracking-[0.2em] uppercase text-primary-foreground/80">
           Napa Valley, CA

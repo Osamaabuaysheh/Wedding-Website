@@ -28,7 +28,7 @@ export function Hero() {
           transition={{ duration: 1.5, delay: 0.5, ease: "easeOut" }}
           className="text-6xl md:text-8xl lg:text-9xl font-serif text-primary mb-8 tracking-wide"
         >
-          Eleanor<br/><span className="text-4xl md:text-6xl italic text-accent my-4 block">&amp;</span>James
+          Osama<br/><span className="text-4xl md:text-6xl italic text-accent my-4 block">&amp;</span>Maria
         </motion.h1>
 
         <motion.div
@@ -37,7 +37,7 @@ export function Hero() {
           transition={{ duration: 1, delay: 1.2 }}
         >
           <p className="text-xl md:text-2xl font-serif text-foreground/80 tracking-widest border-t border-b border-primary/20 py-4 px-8 mt-4 inline-block">
-            JUNE 14, 2025
+            MAY 1, 2026
           </p>
         </motion.div>
       </div>

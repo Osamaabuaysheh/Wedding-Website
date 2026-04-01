@@ -69,7 +69,7 @@ export function Rsvp() {
 
               <div className="text-center mb-10 relative z-10">
                 <h2 className="text-4xl font-serif text-primary mb-2">Will You Join Us?</h2>
-                <p className="text-muted-foreground uppercase tracking-widest text-xs mt-4">Please respond by May 1st, 2025</p>
+                <p className="text-muted-foreground uppercase tracking-widest text-xs mt-4">Please respond by April 1st, 2026</p>
               </div>
 
               <Form {...form}>
