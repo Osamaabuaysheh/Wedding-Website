@@ -12,13 +12,26 @@ const upload = multer({
 
 let cachedFolderId: string | null = null;
 
+async function driveRequest(
+  path: string,
+  options: { method: string; headers?: Record<string, string>; body?: BodyInit }
+) {
+  const connectors = new ReplitConnectors();
+  const res = await connectors.proxy("google-drive", path, options as Parameters<typeof connectors.proxy>[2]);
+  if (!res.ok) {
+    const text = await res.text().catch(() => "(unreadable)");
+    throw new Error(`Drive API ${options.method} ${path} → ${res.status}: ${text.slice(0, 400)}`);
+  }
+  return res;
+}
+
 async function getOrCreateWeddingFolder(): Promise<string> {
   if (cachedFolderId) return cachedFolderId;
 
-  const connectors = new ReplitConnectors();
-  const searchRes = await connectors.proxy(
-    "google-drive",
-    `/drive/v3/files?q=${encodeURIComponent("name='Wedding Photos' and mimeType='application/vnd.google-apps.folder' and trashed=false")}&fields=files(id,name)`,
+  const searchRes = await driveRequest(
+    `/drive/v3/files?q=${encodeURIComponent(
+      "name='Wedding Photos' and mimeType='application/vnd.google-apps.folder' and trashed=false"
+    )}&fields=files(id,name)`,
     { method: "GET" }
   );
   const searchData = (await searchRes.json()) as { files: { id: string }[] };
@@ -28,7 +41,7 @@ async function getOrCreateWeddingFolder(): Promise<string> {
     return cachedFolderId!;
   }
 
-  const createRes = await connectors.proxy("google-drive", "/drive/v3/files", {
+  const createRes = await driveRequest("/drive/v3/files", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -44,7 +57,9 @@ async function getOrCreateWeddingFolder(): Promise<string> {
 /**
  * POST /google-drive/upload
  * Accepts a photo (multipart/form-data field "photo") and optional uploaderName.
- * Uploads to "Wedding Photos" folder in Google Drive and returns the file ID + thumbnail URL.
+ * Step 1: Create file metadata in Drive.
+ * Step 2: Upload binary content via simple media upload.
+ * Step 3: Share publicly so thumbnails load for all guests.
  */
 router.post(
   "/google-drive/upload",
@@ -56,84 +71,65 @@ router.post(
     }
 
     try {
-      const connectors = new ReplitConnectors();
       const folderId = await getOrCreateWeddingFolder();
       const uploaderName = (req.body.uploaderName as string | undefined) || "";
+      const fileName = req.file.originalname || `photo_${Date.now()}.jpg`;
 
-      const boundary = `WeddingBoundary${Date.now()}`;
-      const metadata = JSON.stringify({
-        name: req.file.originalname || `photo_${Date.now()}.jpg`,
-        description: uploaderName,
-        parents: [folderId],
+      // Step 1: Create file metadata (no content yet)
+      const metaRes = await driveRequest("/drive/v3/files?fields=id,name", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: fileName,
+          description: uploaderName,
+          parents: [folderId],
+          mimeType: req.file.mimetype,
+        }),
       });
-      const base64Data = req.file.buffer.toString("base64");
+      const fileMeta = (await metaRes.json()) as { id: string; name: string };
 
-      const bodyStr = [
-        `--${boundary}`,
-        "Content-Type: application/json; charset=UTF-8",
-        "",
-        metadata,
-        `--${boundary}`,
-        `Content-Type: ${req.file.mimetype}`,
-        "Content-Transfer-Encoding: base64",
-        "",
-        base64Data,
-        `--${boundary}--`,
-      ].join("\r\n");
-
-      const uploadRes = await connectors.proxy(
-        "google-drive",
-        "/upload/drive/v3/files?uploadType=multipart&fields=id,name,description",
+      // Step 2: Upload binary content via simple media upload
+      const uploadRes = await driveRequest(
+        `/upload/drive/v3/files/${fileMeta.id}?uploadType=media&fields=id,name,description`,
         {
-          method: "POST",
-          headers: {
-            "Content-Type": `multipart/related; boundary=${boundary}`,
-          },
-          body: bodyStr,
+          method: "PATCH",
+          headers: { "Content-Type": req.file.mimetype },
+          body: req.file.buffer as unknown as BodyInit,
         }
       );
+      const fileData = (await uploadRes.json()) as { id: string; name: string; description: string };
 
-      const fileData = (await uploadRes.json()) as {
-        id: string;
-        name: string;
-        description: string;
-      };
-
-      // Make the file publicly viewable
-      await connectors.proxy(
-        "google-drive",
-        `/drive/v3/files/${fileData.id}/permissions`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ role: "reader", type: "anyone" }),
-        }
-      );
+      // Step 3: Make publicly viewable so thumbnails work
+      await driveRequest(`/drive/v3/files/${fileData.id}/permissions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "reader", type: "anyone" }),
+      });
 
       res.status(201).json({
         id: fileData.id,
-        uploaderName: fileData.description || null,
+        uploaderName: uploaderName || null,
         thumbnailUrl: `https://drive.google.com/thumbnail?id=${fileData.id}&sz=w800`,
       });
     } catch (error) {
       req.log.error({ err: error }, "Google Drive upload error");
-      res.status(500).json({ error: "Upload failed" });
+      res.status(500).json({ error: "Upload failed. Please try again." });
     }
   }
 );
 
 /**
  * GET /google-drive/photos
- * Lists all photos in the "Wedding Photos" folder.
+ * Lists all photos in the "Wedding Photos" folder, newest first.
  */
 router.get("/google-drive/photos", async (req: Request, res: Response) => {
   try {
-    const connectors = new ReplitConnectors();
     const folderId = await getOrCreateWeddingFolder();
 
-    const listRes = await connectors.proxy(
-      "google-drive",
-      `/drive/v3/files?q=${encodeURIComponent(`'${folderId}' in parents and trashed=false`)}&fields=files(id,name,description,createdTime)&orderBy=createdTime%20desc`,
+    const listRes = await driveRequest(
+      `/drive/v3/files?q=${encodeURIComponent(
+        `'${folderId}' in parents and trashed=false`
+      )}&fields=files(id,name,description,createdTime)&orderBy=createdTime%20desc`,
       { method: "GET" }
     );
     const data = (await listRes.json()) as {
