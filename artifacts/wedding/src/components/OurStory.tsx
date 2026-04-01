@@ -1,15 +1,8 @@
 import { motion } from "framer-motion";
-import { Stars, Infinity } from "lucide-react";
+import { Infinity } from "lucide-react";
 
 export function OurStory() {
   const cards = [
-    {
-      id: "the-proposal",
-      title: "The Proposal",
-      icon: Stars,
-      date: "December 2023",
-      text: "Under a canopy of stars on our favorite beach, Osama asked the question that would change our lives forever. Surrounded by candlelight and the sound of waves, it was a perfect 'Yes'.",
-    },
     {
       id: "our-forever",
       title: "Our Forever",
@@ -33,8 +26,7 @@ export function OurStory() {
           <div className="w-12 h-[1px] bg-primary/40 mx-auto"></div>
         </motion.div>
 
-        <div className="grid md:grid-cols-2 gap-8 relative">
-          <div className="hidden md:block absolute top-1/2 left-0 w-full h-[1px] bg-primary/10 -translate-y-1/2 z-0"></div>
+        <div className="grid grid-cols-1 gap-8 relative max-w-md mx-auto w-full">
           
           {cards.map((card, index) => (
             <motion.div
