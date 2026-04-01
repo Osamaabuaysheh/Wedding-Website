@@ -6,8 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./createGuestPhotoBody";
 export * from "./createRsvpBody";
+export * from "./errorEnvelope";
 export * from "./errorResponse";
+export * from "./guestPhoto";
 export * from "./healthStatus";
 export * from "./rsvp";
 export * from "./rsvpStats";
+export * from "./uploadUrlRequest";
+export * from "./uploadUrlResponse";

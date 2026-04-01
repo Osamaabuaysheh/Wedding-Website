@@ -10,19 +10,12 @@ export interface HealthStatus {
 }
 
 export interface CreateRsvpBody {
-  /** Full name of the guest */
   name: string;
-  /** Email address of the guest */
   email: string;
-  /** Whether the guest is attending */
   attending: boolean;
-  /** Whether the guest is bringing a plus one */
   plusOne?: boolean;
-  /** Name of the plus one guest */
   plusOneName?: string;
-  /** Any dietary restrictions */
   dietaryRestrictions?: string;
-  /** A message to the couple */
   message?: string;
 }
 
@@ -47,4 +40,35 @@ export interface RsvpStats {
 
 export interface ErrorResponse {
   error: string;
+}
+
+export interface UploadUrlRequest {
+  /** @minLength 1 */
+  name: string;
+  /** @minimum 1 */
+  size: number;
+  /** @minLength 1 */
+  contentType: string;
+}
+
+export interface UploadUrlResponse {
+  uploadURL: string;
+  objectPath: string;
+  metadata?: UploadUrlRequest;
+}
+
+export interface ErrorEnvelope {
+  error: string;
+}
+
+export interface CreateGuestPhotoBody {
+  uploaderName?: string;
+  objectPath: string;
+}
+
+export interface GuestPhoto {
+  id: number;
+  uploaderName?: string | null;
+  objectPath: string;
+  createdAt: string;
 }

@@ -31,13 +31,14 @@ export function Nav() {
           className="fixed top-0 left-0 right-0 z-50 bg-white/80 backdrop-blur-md border-b border-border/40 py-4 px-6 md:px-12 flex items-center justify-between shadow-sm"
         >
           <div className="font-serif text-2xl font-bold text-primary tracking-widest cursor-pointer" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
-            E & J
+            O & M
           </div>
           <div className="hidden md:flex items-center gap-8 text-sm uppercase tracking-widest text-muted-foreground">
             <button onClick={() => scrollTo("story")} className="hover:text-primary transition-colors">Story</button>
             <button onClick={() => scrollTo("timeline")} className="hover:text-primary transition-colors">Timeline</button>
             <button onClick={() => scrollTo("venue")} className="hover:text-primary transition-colors">Venue</button>
             <button onClick={() => scrollTo("gallery")} className="hover:text-primary transition-colors">Gallery</button>
+            <button onClick={() => scrollTo("share")} className="hover:text-primary transition-colors">Share</button>
             <button onClick={() => scrollTo("faq")} className="hover:text-primary transition-colors">FAQ</button>
           </div>
           <Button 

@@ -7,18 +7,11 @@
  */
 
 export interface CreateRsvpBody {
-  /** Full name of the guest */
   name: string;
-  /** Email address of the guest */
   email: string;
-  /** Whether the guest is attending */
   attending: boolean;
-  /** Whether the guest is bringing a plus one */
   plusOne?: boolean;
-  /** Name of the plus one guest */
   plusOneName?: string;
-  /** Any dietary restrictions */
   dietaryRestrictions?: string;
-  /** A message to the couple */
   message?: string;
 }

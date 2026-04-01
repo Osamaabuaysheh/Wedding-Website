@@ -11,13 +11,16 @@ tags:
     description: Health operations
   - name: rsvp
     description: RSVP operations
+  - name: Storage
+    description: Object storage upload and serving endpoints.
+  - name: guestPhotos
+    description: Guest photo upload and listing.
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -30,7 +33,6 @@ paths:
       operationId: submitRsvp
       tags: [rsvp]
       summary: Submit RSVP
-      description: Submit a wedding RSVP response
       requestBody:
         required: true
         content:
@@ -54,7 +56,6 @@ paths:
       operationId: listRsvps
       tags: [rsvp]
       summary: List all RSVPs
-      description: Get all submitted RSVPs
       responses:
         "200":
           description: List of RSVPs
@@ -69,7 +70,6 @@ paths:
       operationId: getRsvpStats
       tags: [rsvp]
       summary: Get RSVP statistics
-      description: Get summary stats for RSVPs
       responses:
         "200":
           description: RSVP stats
@@ -77,6 +77,117 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/RsvpStats"
+  /storage/uploads/request-url:
+    post:
+      tags: [Storage]
+      operationId: requestUploadUrl
+      summary: Request a presigned URL for file upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadUrlRequest'
+      responses:
+        '200':
+          description: Presigned upload URL generated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadUrlResponse'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Failed to generate upload URL.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /storage/public-objects/{filePath}:
+    get:
+      tags: [Storage]
+      operationId: getPublicObject
+      summary: Serve a public asset
+      parameters:
+        - name: filePath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Object content streamed.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: File not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /storage/objects/{objectPath}:
+    get:
+      tags: [Storage]
+      operationId: getStorageObject
+      summary: Serve an uploaded object
+      parameters:
+        - name: objectPath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Object content streamed.
+          content:
+            '*/*':
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Object not found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+  /guest-photos:
+    post:
+      operationId: createGuestPhoto
+      tags: [guestPhotos]
+      summary: Save a guest photo record after upload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateGuestPhotoBody"
+      responses:
+        "201":
+          description: Guest photo saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GuestPhoto"
+    get:
+      operationId: listGuestPhotos
+      tags: [guestPhotos]
+      summary: List all guest photos
+      responses:
+        "200":
+          description: List of guest photos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GuestPhoto"
 components:
   schemas:
     HealthStatus:
@@ -84,37 +195,26 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
     CreateRsvpBody:
       type: object
       properties:
         name:
           type: string
-          description: Full name of the guest
         email:
           type: string
           format: email
-          description: Email address of the guest
         attending:
           type: boolean
-          description: Whether the guest is attending
         plusOne:
           type: boolean
-          description: Whether the guest is bringing a plus one
         plusOneName:
           type: string
-          description: Name of the plus one guest
         dietaryRestrictions:
           type: string
-          description: Any dietary restrictions
         message:
           type: string
-          description: A message to the couple
-      required:
-        - name
-        - email
-        - attending
+      required: [name, email, attending]
     Rsvp:
       type: object
       properties:
@@ -140,13 +240,7 @@ components:
         createdAt:
           type: string
           format: date-time
-      required:
-        - id
-        - name
-        - email
-        - attending
-        - plusOne
-        - createdAt
+      required: [id, name, email, attending, plusOne, createdAt]
     RsvpStats:
       type: object
       properties:
@@ -158,15 +252,62 @@ components:
           type: integer
         totalGuests:
           type: integer
-      required:
-        - total
-        - attending
-        - notAttending
-        - totalGuests
+      required: [total, attending, notAttending, totalGuests]
     ErrorResponse:
       type: object
       properties:
         error:
           type: string
-      required:
-        - error
+      required: [error]
+    UploadUrlRequest:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        size:
+          type: integer
+          minimum: 1
+        contentType:
+          type: string
+          minLength: 1
+    UploadUrlResponse:
+      type: object
+      required: [uploadURL, objectPath]
+      properties:
+        uploadURL:
+          type: string
+          format: uri
+        objectPath:
+          type: string
+        metadata:
+          $ref: '#/components/schemas/UploadUrlRequest'
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+    CreateGuestPhotoBody:
+      type: object
+      properties:
+        uploaderName:
+          type: string
+        objectPath:
+          type: string
+      required: [objectPath]
+    GuestPhoto:
+      type: object
+      properties:
+        id:
+          type: integer
+        uploaderName:
+          type: string
+          nullable: true
+        objectPath:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+      required: [id, objectPath, createdAt]

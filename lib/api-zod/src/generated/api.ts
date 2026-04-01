@@ -8,7 +8,6 @@
 import * as zod from "zod";
 
 /**
- * Returns server health status
  * @summary Health check
  */
 export const HealthCheckResponse = zod.object({
@@ -16,27 +15,19 @@ export const HealthCheckResponse = zod.object({
 });
 
 /**
- * Submit a wedding RSVP response
  * @summary Submit RSVP
  */
 export const SubmitRsvpBody = zod.object({
-  name: zod.string().describe("Full name of the guest"),
-  email: zod.string().email().describe("Email address of the guest"),
-  attending: zod.boolean().describe("Whether the guest is attending"),
-  plusOne: zod
-    .boolean()
-    .optional()
-    .describe("Whether the guest is bringing a plus one"),
-  plusOneName: zod.string().optional().describe("Name of the plus one guest"),
-  dietaryRestrictions: zod
-    .string()
-    .optional()
-    .describe("Any dietary restrictions"),
-  message: zod.string().optional().describe("A message to the couple"),
+  name: zod.string(),
+  email: zod.string().email(),
+  attending: zod.boolean(),
+  plusOne: zod.boolean().optional(),
+  plusOneName: zod.string().optional(),
+  dietaryRestrictions: zod.string().optional(),
+  message: zod.string().optional(),
 });
 
 /**
- * Get all submitted RSVPs
  * @summary List all RSVPs
  */
 export const ListRsvpsResponseItem = zod.object({
@@ -53,7 +44,6 @@ export const ListRsvpsResponseItem = zod.object({
 export const ListRsvpsResponse = zod.array(ListRsvpsResponseItem);
 
 /**
- * Get summary stats for RSVPs
  * @summary Get RSVP statistics
  */
 export const GetRsvpStatsResponse = zod.object({
@@ -62,3 +52,58 @@ export const GetRsvpStatsResponse = zod.object({
   notAttending: zod.number(),
   totalGuests: zod.number(),
 });
+
+/**
+ * @summary Request a presigned URL for file upload
+ */
+
+export const RequestUploadUrlBody = zod.object({
+  name: zod.string().min(1),
+  size: zod.number().min(1),
+  contentType: zod.string().min(1),
+});
+
+export const RequestUploadUrlResponse = zod.object({
+  uploadURL: zod.string().url(),
+  objectPath: zod.string(),
+  metadata: zod
+    .object({
+      name: zod.string().min(1),
+      size: zod.number().min(1),
+      contentType: zod.string().min(1),
+    })
+    .optional(),
+});
+
+/**
+ * @summary Serve a public asset
+ */
+export const GetPublicObjectParams = zod.object({
+  filePath: zod.coerce.string(),
+});
+
+/**
+ * @summary Serve an uploaded object
+ */
+export const GetStorageObjectParams = zod.object({
+  objectPath: zod.coerce.string(),
+});
+
+/**
+ * @summary Save a guest photo record after upload
+ */
+export const CreateGuestPhotoBody = zod.object({
+  uploaderName: zod.string().optional(),
+  objectPath: zod.string(),
+});
+
+/**
+ * @summary List all guest photos
+ */
+export const ListGuestPhotosResponseItem = zod.object({
+  id: zod.number(),
+  uploaderName: zod.string().nullish(),
+  objectPath: zod.string(),
+  createdAt: zod.coerce.date(),
+});
+export const ListGuestPhotosResponse = zod.array(ListGuestPhotosResponseItem);

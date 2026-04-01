@@ -4,6 +4,7 @@ import { OurStory } from "@/components/OurStory";
 import { Timeline } from "@/components/Timeline";
 import { Venue } from "@/components/Venue";
 import { Gallery } from "@/components/Gallery";
+import { GuestPhotos } from "@/components/GuestPhotos";
 import { Rsvp } from "@/components/Rsvp";
 import { Faq } from "@/components/Faq";
 import { Footer } from "@/components/Footer";
@@ -17,6 +18,7 @@ export default function Home() {
       <Timeline />
       <Venue />
       <Gallery />
+      <GuestPhotos />
       <Rsvp />
       <Faq />
       <Footer />
