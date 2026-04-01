@@ -29,7 +29,7 @@ export function Timeline() {
   ];
 
   return (
-    <section id="timeline" className="py-24 px-6 md:px-12 bg-secondary">
+    <section id="timeline" className="pt-20 pb-24 px-6 md:px-12 bg-secondary min-h-[100dvh]">
       <div className="max-w-3xl mx-auto w-full">
         <motion.div 
           initial={{ opacity: 0, y: 20 }}
