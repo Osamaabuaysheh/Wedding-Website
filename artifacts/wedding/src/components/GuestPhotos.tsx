@@ -34,6 +34,55 @@ function useGuestPhotos() {
   return { photos, loading, refresh };
 }
 
+async function uploadFileToDrive(
+  file: File,
+  uploaderName: string,
+  onProgress: (pct: number) => void
+): Promise<DrivePhoto> {
+  // Step 1: Request a pre-authorized upload URL from our server
+  const initRes = await fetch("/api/google-drive/request-upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      fileName: file.name,
+      contentType: file.type || "image/jpeg",
+      contentLength: file.size,
+      uploaderName,
+    }),
+  });
+  if (!initRes.ok) throw new Error("Could not start upload");
+  const { uploadUrl } = await initRes.json() as { uploadUrl: string };
+
+  onProgress(20);
+
+  // Step 2: PUT file directly to Google Drive (bypasses our server — no size limits)
+  // Content-Range tells Google this single request contains the entire file
+  const uploadRes = await fetch(uploadUrl, {
+    method: "PUT",
+    headers: {
+      "Content-Type": file.type || "image/jpeg",
+      "Content-Range": `bytes 0-${file.size - 1}/${file.size}`,
+    },
+    body: file,
+  });
+  if (!uploadRes.ok) throw new Error(`Upload failed: ${uploadRes.status}`);
+  const fileData = await uploadRes.json() as { id: string };
+
+  onProgress(80);
+
+  // Step 3: Tell our server to make the file publicly viewable
+  const completeRes = await fetch("/api/google-drive/complete-upload", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ fileId: fileData.id, uploaderName }),
+  });
+  if (!completeRes.ok) throw new Error("Could not finalize upload");
+
+  onProgress(100);
+
+  return await completeRes.json() as DrivePhoto;
+}
+
 export function GuestPhotos() {
   const [uploaderName, setUploaderName] = useState("");
   const [previews, setPreviews] = useState<PreviewFile[]>([]);
@@ -41,6 +90,7 @@ export function GuestPhotos() {
   const [progress, setProgress] = useState(0);
   const [successCount, setSuccessCount] = useState(0);
   const [isSuccess, setIsSuccess] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { photos, loading, refresh } = useGuestPhotos();
 
@@ -64,34 +114,34 @@ export function GuestPhotos() {
     if (previews.length === 0) return;
     setIsUploading(true);
     setProgress(0);
+    setErrorMsg(null);
     let count = 0;
 
     for (let i = 0; i < previews.length; i++) {
-      const { file } = previews[i];
-      const formData = new FormData();
-      formData.append("photo", file);
-      if (uploaderName.trim()) formData.append("uploaderName", uploaderName.trim());
-
+      const baseProgress = Math.round((i / previews.length) * 100);
       try {
-        const res = await fetch("/api/google-drive/upload", {
-          method: "POST",
-          body: formData,
-        });
-        if (res.ok) count++;
+        await uploadFileToDrive(
+          previews[i].file,
+          uploaderName.trim(),
+          (pct) => setProgress(baseProgress + Math.round(pct / previews.length))
+        );
+        count++;
       } catch (e) {
-        console.error("Upload failed", e);
+        console.error("Upload failed for file", previews[i].file.name, e);
+        setErrorMsg("One or more photos failed to upload. Please try again.");
       }
-
-      setProgress(Math.round(((i + 1) / previews.length) * 100));
     }
 
     previews.forEach((p) => URL.revokeObjectURL(p.previewUrl));
     setPreviews([]);
     setIsUploading(false);
-    setSuccessCount(count);
-    setIsSuccess(true);
-    await refresh();
-    setTimeout(() => setIsSuccess(false), 5000);
+
+    if (count > 0) {
+      setSuccessCount(count);
+      setIsSuccess(true);
+      await refresh();
+      setTimeout(() => setIsSuccess(false), 5000);
+    }
   };
 
   const containerVariants = {
@@ -114,7 +164,7 @@ export function GuestPhotos() {
         >
           <h2 className="text-4xl md:text-5xl font-serif text-primary mb-3 tracking-wide">Share Your Moments</h2>
           <p className="text-muted-foreground font-sans max-w-sm mx-auto text-sm leading-relaxed">
-            Upload a photo and it'll appear in our shared wedding gallery — saved straight to our Drive.
+            Upload a photo and it'll appear in our shared wedding gallery — saved to our Drive.
           </p>
           <div className="w-10 h-[1px] bg-primary/40 mx-auto mt-5" />
         </motion.div>
@@ -164,7 +214,7 @@ export function GuestPhotos() {
                 >
                   <Camera className="w-9 h-9 text-primary/40 mx-auto mb-3" strokeWidth={1.5} />
                   <p className="text-sm text-muted-foreground">Tap to select photos</p>
-                  <p className="text-xs text-muted-foreground/50 mt-1">JPG, PNG, HEIC • up to 20 MB</p>
+                  <p className="text-xs text-muted-foreground/50 mt-1">JPG, PNG, HEIC supported</p>
                 </div>
                 <input
                   ref={fileInputRef}
@@ -205,6 +255,10 @@ export function GuestPhotos() {
                       Uploading to Google Drive…
                     </p>
                   </div>
+                )}
+
+                {errorMsg && (
+                  <p className="mt-3 text-xs text-red-500 text-center">{errorMsg}</p>
                 )}
 
                 <button
