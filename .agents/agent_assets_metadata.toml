@@ -1,0 +1,44 @@
+uploads = []
+outputs = []
+
+[[generated]]
+id = "81YSvIliFuBl6R2QUrLVC"
+uri = "file://artifacts/wedding/src/assets/images/gallery-1.png"
+type = "image"
+title = "Romantic couple holding hands"
+
+[[generated]]
+id = "5cC6imjYpTB1K8xPLCKLF"
+uri = "file://artifacts/wedding/src/assets/images/gallery-2.png"
+type = "image"
+title = "Elegant floral arrangement"
+
+[[generated]]
+id = "E0LgPZh4041rCBPq9LwOf"
+uri = "file://artifacts/wedding/src/assets/images/gallery-3.png"
+type = "image"
+title = "Outdoor ceremony setup"
+
+[[generated]]
+id = "g3tmzdYEF0S--wWspUDgi"
+uri = "file://artifacts/wedding/src/assets/images/gallery-4.png"
+type = "image"
+title = "Couple silhouette at sunset"
+
+[[generated]]
+id = "U_nivseowtXKXsiGUo8dd"
+uri = "file://artifacts/wedding/src/assets/images/gallery-5.png"
+type = "image"
+title = "Close up of wedding flowers"
+
+[[generated]]
+id = "Me43lTdeXE9Si9h4s8hSY"
+uri = "file://artifacts/wedding/src/assets/images/gallery-6.png"
+type = "image"
+title = "Elegant table setting"
+
+[[generated]]
+id = "NlOTHJO5KJZXBvRrT2bBI"
+uri = "file://artifacts/wedding/src/assets/images/hero-bg.png"
+type = "image"
+title = "Hero garden background"

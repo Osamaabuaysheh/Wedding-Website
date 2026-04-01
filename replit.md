@@ -16,6 +16,11 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 
+## Artifacts
+
+### `artifacts/wedding` — Wedding Website
+Mobile-first single-page wedding website with olive/white theme. Features: hero with parallax, our story, wedding timeline, venue info, photo gallery, RSVP form (with backend), FAQ accordion, and footer. Deployed at `/`.
+
 ## Structure
 
 ```text

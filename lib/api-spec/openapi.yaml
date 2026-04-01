@@ -1,15 +1,16 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Wedding Website API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: rsvp
+    description: RSVP operations
 paths:
   /healthz:
     get:
@@ -24,6 +25,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+  /rsvp:
+    post:
+      operationId: submitRsvp
+      tags: [rsvp]
+      summary: Submit RSVP
+      description: Submit a wedding RSVP response
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRsvpBody"
+      responses:
+        "201":
+          description: RSVP submitted successfully
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Rsvp"
+        "400":
+          description: Invalid RSVP data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      operationId: listRsvps
+      tags: [rsvp]
+      summary: List all RSVPs
+      description: Get all submitted RSVPs
+      responses:
+        "200":
+          description: List of RSVPs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Rsvp"
+  /rsvp/stats:
+    get:
+      operationId: getRsvpStats
+      tags: [rsvp]
+      summary: Get RSVP statistics
+      description: Get summary stats for RSVPs
+      responses:
+        "200":
+          description: RSVP stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RsvpStats"
 components:
   schemas:
     HealthStatus:
@@ -33,4 +86,87 @@ components:
           type: string
       required:
         - status
-
+    CreateRsvpBody:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Full name of the guest
+        email:
+          type: string
+          format: email
+          description: Email address of the guest
+        attending:
+          type: boolean
+          description: Whether the guest is attending
+        plusOne:
+          type: boolean
+          description: Whether the guest is bringing a plus one
+        plusOneName:
+          type: string
+          description: Name of the plus one guest
+        dietaryRestrictions:
+          type: string
+          description: Any dietary restrictions
+        message:
+          type: string
+          description: A message to the couple
+      required:
+        - name
+        - email
+        - attending
+    Rsvp:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        attending:
+          type: boolean
+        plusOne:
+          type: boolean
+        plusOneName:
+          type: string
+          nullable: true
+        dietaryRestrictions:
+          type: string
+          nullable: true
+        message:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - email
+        - attending
+        - plusOne
+        - createdAt
+    RsvpStats:
+      type: object
+      properties:
+        total:
+          type: integer
+        attending:
+          type: integer
+        notAttending:
+          type: integer
+        totalGuests:
+          type: integer
+      required:
+        - total
+        - attending
+        - notAttending
+        - totalGuests
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
