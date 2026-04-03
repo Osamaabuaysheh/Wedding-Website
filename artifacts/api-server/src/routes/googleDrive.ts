@@ -143,7 +143,7 @@ router.post("/google-drive/complete-upload", async (req: Request, res: Response)
     res.json({
       id: fileId,
       uploaderName: uploaderName || null,
-      thumbnailUrl: `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`,
+      thumbnailUrl: `https://drive.google.com/uc?export=view&id=${fileId}`,
     });
   } catch (error) {
     req.log.error({ err: error }, "Google Drive complete-upload error");
@@ -171,7 +171,7 @@ router.get("/google-drive/photos", async (req: Request, res: Response) => {
     const photos = (data.files || []).map((f) => ({
       id: f.id,
       uploaderName: f.description || null,
-      thumbnailUrl: `https://drive.google.com/thumbnail?id=${f.id}&sz=w800`,
+      thumbnailUrl: `https://drive.google.com/uc?export=view&id=${f.id}`,
       createdAt: f.createdTime,
     }));
 
