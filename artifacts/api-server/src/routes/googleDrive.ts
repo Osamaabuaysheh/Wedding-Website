@@ -22,19 +22,6 @@ async function driveJson<T>(
   return { res, data };
 }
 
-async function driveRaw(
-  path: string,
-  options: { method: string; headers?: Record<string, string>; body?: string }
-): Promise<globalThis.Response> {
-  const connectors = new ReplitConnectors();
-  const res = await connectors.proxy("google-drive", path, options as Parameters<typeof connectors.proxy>[2]);
-  if (!res.ok) {
-    const text = await res.text().catch(() => "(unreadable)");
-    throw new Error(`Drive ${options.method} ${path} → ${res.status}: ${text.slice(0, 300)}`);
-  }
-  return res;
-}
-
 async function getOrCreateWeddingFolder(): Promise<string> {
   if (cachedFolderId) return cachedFolderId;
 
@@ -84,6 +71,17 @@ router.post("/google-drive/request-upload", async (req: Request, res: Response) 
   try {
     const folderId = await getOrCreateWeddingFolder();
 
+    // Pass the browser's Origin so Google enables CORS for the PUT request
+    // that the browser will make directly to the upload URL.
+    let browserOrigin = (req.headers.origin as string) || "";
+    if (!browserOrigin && req.headers.referer) {
+      try { browserOrigin = new URL(req.headers.referer as string).origin; } catch { /* ignore */ }
+    }
+    if (!browserOrigin && req.headers.host) {
+      const proto = (req.headers["x-forwarded-proto"] as string)?.split(",")[0] || "https";
+      browserOrigin = `${proto}://${req.headers.host}`;
+    }
+
     const connectors = new ReplitConnectors();
     const initiateRes = await connectors.proxy(
       "google-drive",
@@ -93,6 +91,7 @@ router.post("/google-drive/request-upload", async (req: Request, res: Response) 
         headers: {
           "Content-Type": "application/json",
           "X-Upload-Content-Type": contentType,
+          Origin: browserOrigin,
           ...(contentLength ? { "X-Upload-Content-Length": String(contentLength) } : {}),
         },
         body: JSON.stringify({
@@ -122,63 +121,41 @@ router.post("/google-drive/request-upload", async (req: Request, res: Response) 
 /**
  * POST /google-drive/complete-upload
  * Called after the frontend finishes uploading the file directly to Google.
- * Sets the file to publicly readable and returns the thumbnail URL.
- * Body: { fileId, uploaderName? }
+ * Files stay private to the connected Google account — only Osama & Maria can view them in Drive.
+ * Body: { fileId }
  */
 router.post("/google-drive/complete-upload", async (req: Request, res: Response) => {
-  const { fileId, uploaderName } = req.body as { fileId: string; uploaderName?: string };
+  const { fileId } = req.body as { fileId: string };
 
   if (!fileId) {
     res.status(400).json({ error: "fileId is required" });
     return;
   }
 
-  try {
-    await driveRaw(`/drive/v3/files/${fileId}/permissions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role: "reader", type: "anyone" }),
-    });
-
-    res.json({
-      id: fileId,
-      uploaderName: uploaderName || null,
-      thumbnailUrl: `https://drive.google.com/uc?export=view&id=${fileId}`,
-    });
-  } catch (error) {
-    req.log.error({ err: error }, "Google Drive complete-upload error");
-    res.status(500).json({ error: "Could not finalize upload" });
-  }
+  // No public permission is granted — file remains private inside the wedding Drive folder.
+  res.json({ id: fileId, ok: true });
 });
 
 /**
- * GET /google-drive/photos
- * Lists all photos in the "Wedding Photos" folder, newest first.
+ * GET /google-drive/photos/count
+ * Returns ONLY the count of photos in the wedding folder.
+ * No file IDs, names, or URLs are exposed publicly.
  */
-router.get("/google-drive/photos", async (req: Request, res: Response) => {
+router.get("/google-drive/photos/count", async (req: Request, res: Response) => {
   try {
     const folderId = await getOrCreateWeddingFolder();
 
-    const { data } = await driveJson<{
-      files: { id: string; name: string; description: string; createdTime: string }[];
-    }>(
+    const { data } = await driveJson<{ files: { id: string }[] }>(
       `/drive/v3/files?q=${encodeURIComponent(
         `'${folderId}' in parents and trashed=false`
-      )}&fields=files(id,name,description,createdTime)&orderBy=createdTime%20desc`,
+      )}&fields=files(id)&pageSize=1000`,
       { method: "GET" }
     );
 
-    const photos = (data.files || []).map((f) => ({
-      id: f.id,
-      uploaderName: f.description || null,
-      thumbnailUrl: `https://drive.google.com/uc?export=view&id=${f.id}`,
-      createdAt: f.createdTime,
-    }));
-
-    res.json(photos);
+    res.json({ count: (data.files || []).length });
   } catch (error) {
-    req.log.error({ err: error }, "Google Drive list error");
-    res.status(500).json({ error: "Failed to list photos" });
+    req.log.error({ err: error }, "Google Drive count error");
+    res.status(500).json({ error: "Failed to load count" });
   }
 });
 

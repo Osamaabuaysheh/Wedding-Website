@@ -2,43 +2,36 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Camera, Upload, X, CheckCircle, ImageIcon } from "lucide-react";
 
-interface DrivePhoto {
-  id: string;
-  uploaderName: string | null;
-  thumbnailUrl: string;
-  createdAt: string;
-}
-
 interface PreviewFile {
   file: File;
   previewUrl: string;
 }
 
-function useGuestPhotos() {
-  const [photos, setPhotos] = useState<DrivePhoto[]>([]);
-  const [loading, setLoading] = useState(true);
+function usePhotoCount() {
+  const [count, setCount] = useState<number | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch("/api/google-drive/photos");
-      if (res.ok) setPhotos(await res.json());
+      const res = await fetch("/api/google-drive/photos/count");
+      if (res.ok) {
+        const data = await res.json() as { count: number };
+        setCount(data.count);
+      }
     } catch (e) {
-      console.error("Failed to load photos", e);
-    } finally {
-      setLoading(false);
+      console.error("Failed to load count", e);
     }
   }, []);
 
   useEffect(() => { refresh(); }, [refresh]);
 
-  return { photos, loading, refresh };
+  return { count, loading: count === null, refresh };
 }
 
 async function uploadFileToDrive(
   file: File,
   uploaderName: string,
   onProgress: (pct: number) => void
-): Promise<DrivePhoto> {
+): Promise<void> {
   // Step 1: Request a pre-authorized upload URL from our server
   const initRes = await fetch("/api/google-drive/request-upload", {
     method: "POST",
@@ -65,22 +58,26 @@ async function uploadFileToDrive(
     },
     body: file,
   });
-  if (!uploadRes.ok) throw new Error(`Upload failed: ${uploadRes.status}`);
+  if (!uploadRes.ok) {
+    const errText = await uploadRes.text().catch(() => "");
+    throw new Error(`Upload PUT to Google failed: ${uploadRes.status} ${errText.slice(0, 200)}`);
+  }
   const fileData = await uploadRes.json() as { id: string };
 
   onProgress(80);
 
-  // Step 3: Tell our server to make the file publicly viewable
+  // Step 3: Tell our server the upload is done.
+  // The file stays private to the wedding Google Drive — guests don't see each other's photos.
+  // Note: uploaderName is passed during init (saved as Drive file description) for the couple to see later.
+  void uploaderName;
   const completeRes = await fetch("/api/google-drive/complete-upload", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ fileId: fileData.id, uploaderName }),
+    body: JSON.stringify({ fileId: fileData.id }),
   });
   if (!completeRes.ok) throw new Error("Could not finalize upload");
 
   onProgress(100);
-
-  return await completeRes.json() as DrivePhoto;
 }
 
 export function GuestPhotos() {
@@ -92,7 +89,7 @@ export function GuestPhotos() {
   const [isSuccess, setIsSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const { photos, loading, refresh } = useGuestPhotos();
+  const { count, loading, refresh } = usePhotoCount();
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? []);
@@ -142,15 +139,6 @@ export function GuestPhotos() {
       await refresh();
       setTimeout(() => setIsSuccess(false), 5000);
     }
-  };
-
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: { opacity: 1, transition: { staggerChildren: 0.08 } },
-  };
-  const itemVariants = {
-    hidden: { opacity: 0, scale: 0.92 },
-    visible: { opacity: 1, scale: 1, transition: { duration: 0.4 } },
   };
 
   return (
@@ -279,40 +267,28 @@ export function GuestPhotos() {
           </AnimatePresence>
         </motion.div>
 
-        {/* Gallery */}
-        {loading ? (
-          <div className="text-center py-8 text-muted-foreground text-sm">Loading photos…</div>
-        ) : photos.length > 0 ? (
-          <motion.div variants={containerVariants} initial="hidden" animate="visible">
-            <h3 className="text-2xl font-serif text-primary text-center mb-8 tracking-wide">From Our Guests</h3>
-            <div className="columns-2 md:columns-3 gap-4">
-              {photos.map((photo) => (
-                <motion.div
-                  key={photo.id}
-                  variants={itemVariants}
-                  className="break-inside-avoid rounded-xl overflow-hidden shadow-sm group relative mb-4"
-                  data-testid={`guest-photo-${photo.id}`}
-                >
-                  <img
-                    src={photo.thumbnailUrl}
-                    alt={photo.uploaderName ? `Photo by ${photo.uploaderName}` : "Guest photo"}
-                    className="w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    loading="lazy"
-                  />
-                  {photo.uploaderName && (
-                    <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/50 to-transparent px-3 py-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <p className="text-white text-xs font-sans">{photo.uploaderName}</p>
-                    </div>
-                  )}
-                </motion.div>
-              ))}
+        {/* Counter — keeps photos private, just shows total shared */}
+        {!loading && (
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.2 }}
+            className="text-center mt-4"
+          >
+            <div className="inline-flex items-center gap-3 px-6 py-4 bg-card border border-card-border rounded-2xl shadow-sm">
+              <ImageIcon className="w-5 h-5 text-primary/60" strokeWidth={1.5} />
+              <p className="text-sm font-sans text-muted-foreground" data-testid="text-photo-counter">
+                {count === 0 ? (
+                  <>Be the first to share a memory</>
+                ) : (
+                  <>
+                    <span className="font-serif text-xl text-primary mr-2">{count}</span>
+                    {count === 1 ? "photo" : "photos"} shared so far
+                  </>
+                )}
+              </p>
             </div>
           </motion.div>
-        ) : (
-          <div className="text-center py-8 text-muted-foreground">
-            <ImageIcon className="w-10 h-10 mx-auto mb-3 opacity-25" strokeWidth={1} />
-            <p className="text-sm">Be the first to share a photo!</p>
-          </div>
         )}
       </div>
     </section>
